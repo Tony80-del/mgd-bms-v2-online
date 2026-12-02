@@ -11,3 +11,6 @@ index.html.bak*
 # 本地预览副本（含真实数据，不入库）
 _preview_*.html
 _qa_*.html
+
+# DSH 技能软链接是本机绝对引用，不进库（对齐 ZH-System 做法）
+.dsh/skills/
