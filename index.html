@@ -304,6 +304,9 @@
     .pfu-head h2{font-family:'Space Grotesk',sans-serif}
     .pfu-kv b{font-family:'Space Grotesk',sans-serif}
     .pfu-step{cursor:pointer}
+    .pfu-step.viewing{background:rgba(148,163,184,.10);border-color:rgba(148,163,184,.35)}
+    .pfu-step.viewing .dot{background:#94a3b8}
+    .pfu-step.viewing .sn{color:#cbd5e1}
     .pfu-step.res.done{background:rgba(139,92,246,.1);border-color:rgba(139,92,246,.4)}
     .pfu-step.cur .dot{animation:pfuPulse 1.8s infinite}
     @keyframes pfuPulse{0%,100%{box-shadow:0 0 0 3px rgba(34,211,238,.25)}50%{box-shadow:0 0 0 6px rgba(34,211,238,.08)}}
@@ -11530,7 +11533,8 @@ function pfuRenderDetail(){
   var _curV=PFU_STAGES.indexOf(_curS); if(_curV<0)_curV=curIdx;
   var _curSt=(p.stageStatus&&p.stageStatus[_curS])||'Pending';
   var _bc=PFU_BADGE_COLORS[p.badgeCls||'b']||PFU_BADGE_COLORS.b;
-  var _stageOpts=PFU_STAGE_LABELS.map(function(lbl,i){var _dn=(p.stageStatus&&p.stageStatus[PFU_STAGES[i]]==='Completed');return '<option value="'+i+'"'+(i===_curV?' selected':'')+'>'+(_dn?'\u2713 ':'')+pfuEsc(lbl)+'</option>';}).join('');
+  /* 下拉框永远显示「项目真正的当前阶段」curIdx，不跟视图走 */
+  var _stageOpts=PFU_STAGE_LABELS.map(function(lbl,i){var _dn=(p.stageStatus&&p.stageStatus[PFU_STAGES[i]]==='Completed');return '<option value="'+i+'"'+(i===curIdx?' selected':'')+'>'+(_dn?'\u2713 ':'')+pfuEsc(lbl)+'</option>';}).join('');
   var h='';
   h+='<div class="pfu-head"><div class="row1"><div>'
     +'<h2 data-edit data-f="name">'+pfuEsc(p.name)+'</h2>'
@@ -11566,11 +11570,12 @@ function pfuRenderDetail(){
   h+='<div class="pfu-pipe">';
   PFU_STAGES.forEach(function(s,i){
     var st=(p.stageStatus&&p.stageStatus[s])||'Pending';
-    var isCur=(s===_curS);
-    var cls=(st==='Completed')?'done':(isCur?'cur':'');
+    var isViewing=(s===_curS);                 /* 正在「看」的阶段（视图，不等于数据） */
+    var isCurrent=(s===p.stage);               /* 项目真正的当前阶段（数据） */
+    var cls=(st==='Completed')?'done':(isCurrent?'cur':(isViewing?'viewing':''));
     var res=(s==='Result')?' res':'';
-    var sd=(st==='Completed'?'\u2713 completed':(isCur?'\u25cf in progress':'\u25cb pending'))+((isCur&&st==='Completed')?' \u00b7 current':'');
-    h+='<div class="pfu-step '+cls+res+'" onclick="pfuSetStage('+i+')" title="Click to switch to this stage"><span class="dot"></span><span class="sn">'+(i+1)+' \u00b7 '+pfuEsc(s)+'</span><span class="sd">'+sd+'</span></div>';
+    var sd=(st==='Completed'?'\u2713 completed':(isCurrent?'\u25cf in progress':(isViewing?'\u25c9 viewing':'\u25cb pending')))+((isCurrent&&st==='Completed')?' \u00b7 current':'');
+    h+='<div class="pfu-step '+cls+res+'" onclick="pfuViewStageOnly('+i+')" title="Click to VIEW this stage (does not change the project stage)"><span class="dot"></span><span class="sn">'+(i+1)+' \u00b7 '+pfuEsc(s)+'</span><span class="sd">'+sd+'</span></div>';
   });
   if(curIdx===5){
     var _r=(p.result||{}); var _rs=_r.status||'';
@@ -11861,6 +11866,15 @@ function pfuSetStage(i){
   pfuSyncStageToBid(p);
   pfuResetView();                 /* 视图跟着 p.stage 走 + 折叠复位到最新一条 */
   if(typeof saveData==='function')saveData();
+  pfuRenderAll();
+}
+/* 只切换「正在看哪个阶段」——不改 p.stage、不写云、不碰 Bid。
+   真正的阶段变更只走 Stage 下拉框 / Finalize stage。 */
+function pfuViewStageOnly(i){
+  pfuCollect();
+  var s=PFU_STAGES[i]; if(!s)return;
+  pfuViewStage=s;
+  pfuOpenTask={i:0}; pfuOpenLog={i:0};
   pfuRenderAll();
 }
 function pfuToday(){var d=new Date();var z=function(n){return n<10?'0'+n:''+n;};return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());}
