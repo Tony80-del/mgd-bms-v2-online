@@ -14,3 +14,6 @@ _qa_*.html
 
 # DSH 技能软链接是本机绝对引用，不进库（对齐 ZH-System 做法）
 .dsh/skills/
+
+# 嵌套 git 仓库（记忆技能候选仓，本地保留，不作 submodule 推送）
+.memsearch/skill-candidates/
