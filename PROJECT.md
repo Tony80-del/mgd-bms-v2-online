@@ -22,10 +22,75 @@ MGD 业务管理系统（BMS）**v2**：单文件 `index.html`（1.1M / 13,592 �
 
 ⚠️ **绝不把 v2 的 firebaseConfig 换回 `mgd-bms`**——会污染 v1 生产数据。
 
+## 家底清单（2026-12-07 实测盘点）
+
+> 全部为**实际读取**所得（Firestore REST 直读、线上 sha 比对、6 个测试套件实跑），非记忆。下次接手先看这一节，再决定要不要重新查。
+
+### 代码资产
+| 文件 | 大小 | 行数 | 作用 |
+|---|---:|---:|---|
+| `index.html` | 1.1M | 13,649 | 单文件主体，**655 个函数**，**18 个内联 script 块** |
+| `pfu-verify.html` | 56K | 853 | PFU 五步验证 + MR-001 表单（iframe 嵌入，自包含） |
+| `approve.html` | 11K | 228 | 董事审批页（手机） |
+| `mr001.js` | 28K | 345 | MR-001 共享渲染器 |
+| `mr001.css` | 10K | 146 | 共享主题 + 打印规则 |
+| `manifest.json` | 450B | — | PWA manifest |
+
+外部依赖仅 4 个 CDN：`firebase-app/auth/firestore 8.10.0`、`flatpickr`、`SheetJS 0.20.1`。
+
+### 功能模块（顶栏 7 组）
+📊 summary · 📋 bids · 👥 customers · 🎯 annualtarget · 📅 weeklyreport · 🗓 plan2026 · 📁 docstorage
+- **bids 子页 6 个**：Table / Tracking(PFU) / Verify / Approvals / MOM / RFI
+- **customers 子页 2 个**：Records / Calendar（Holidays 卡片 + Settings 卡片，均默认收起）
+- **annualtarget 子页 2 个**：Quarter / Annual
+- 三语：**53 处 `data-zh` / 53 处 `data-en` / 54 处 `data-vi`**
+
+### 云端数据（Firestore `mgd-bms-v2` · `bms_data/master`）
+`updatedBy: user`，最后写入 **2026-12-03T03:55:36Z**（越南时间 12-03 10:55）。
+
+| 集合 | 条数 | 集合 | 条数 |
+|---|---:|---|---:|
+| customers | 414 | projectTracking (PFU) | **34** |
+| projects（客户互动） | 62 | projectMOM | 6 |
+| bids | 50 | meetingMinutes | 11 条 records |
+| planTracking | 47 | weeklyReports | 3 人（tony/quoc/huong） |
+| chambers | 28 | docSECTIONS | 9 段 / docCounter 55 |
+| verify | 3 个项目 | projectRFI | **0** |
+
+- `verify` 的 3 个 key：`BID-1790050585705`、`BID-1791794221342`、`B-1782825246729-kthdf0liwt`
+- 其它集合：`approvals` **2 条**（Gainwell Phase 2 / Okia-Lg，都 approved）· `bms_commands` **3 条 `proposed`**（含 "hi what model are you" 测试残留，从未执行）· `doc_dc` 停在 **2026-09-24** · `bms_data/master/snapshots` **8 个**，最新 `20261005_130702`（10-05 后不再写）
+
+### ⚠️ v1 ↔ v2 现存 3 处偏差（11-30 迁移后被真人写过）
+| # | 位置 | v1 | v2 | 判断 |
+|---|---|---|---|---|
+| 1 | `projects[*].interactionCount` | 34 条**全为 1**（合计 62） | 2–5 不等（合计 **113**） | v2 更像真实累计，v1 像被重置过 —— **未定方向** |
+| 2 | `bids[BID-1789625386898]` MY Phase 2 | stage 为空 | `6 · Result` | 未定 |
+| 3 | `projectTracking` | 33 条 | **34 条**（多 `P1796270092816`，filledFromBid=MY Phase 2） | v2 独有 |
+
+### 健康检查（2026-12-07 实跑）
+- 线上 `index.html` sha **`fcfd6d6f` = 本地**（1,109,931 B）；4 个共享文件 `pfu-verify` `approve` `mr001.js` `mr001.css` **本地=线上**
+- 测试：crossrealm **15/0** · approval-trace **100/0** · cloud-save **49/0** · pfu-verify-order **101/0** · nav-containers **13/0** = **278 通过 0 失败**
+- ⚠️ `test-approve-page.js` **崩溃**（`els['apAct'].style` undefined，脚本 L144）—— **改动前即如此**，环境既有问题，不是回归
+
+### 生态仓库（6 个，全部已推送）
+| 仓库 | 可见性 | 最近推送 | 状态 |
+|---|---|---|---|
+| `mgd-bms-v2-online` | public | 12-02 | 主仓，HEAD `0c26119`，仅 `.memsearch/` 脏 |
+| `mgd-bms-online`（v1） | public | 11-05 | 日常录入源，HEAD `c8b7b1b`，**24 个未提交** |
+| `mgd-bms-knowledge` | private | 12-05 | 7 份知识文档，HEAD `ae803fe`，干净 |
+| `mgd-bms-agent` | private | 12-02 | GitHub Actions 约每 6–8h 跑，最近 5 次全 success |
+| `mgd-bms-console` | public | 12-02 | 手机指令台，单文件 `index.html` |
+| `mgd-sales-strategy-2027` | private | 12-05 | 2027 大屏，HEAD `a7ea205`，干净 |
+
+### 占盘
+- 仓库本体 **39M**（`backups/` 8.1M + `index.html.bak.*` **15 个**）
+- 桌面残留旧备份：`_bms-backup-2026-10-07-202357` **78M** + `_bms-backup-2026-10-07-215800-phase2` **78M** + `MGD-BMS-migration-20260928` 11M
+
 ## 当前阶段（2026-11-26）
 
-**已上线运行**，最后提交 `1019c22`（2026-10-29）"Sync from v1: silent cloud writes now speak, DC search box renamed"。此后约 1 个月无新提交。
+**已上线运行**。最后提交 `0c26119`（2026-12-02）"memory: sync 2026-12-02 session log"，代码最后改动是 `0c2424f`（2026-12-02，PFU 加 Refuse 终态 + 可编辑决策日期）。本地 = 线上（sha `fcfd6d6f`）。
 
+- 2026-12-07 (家底盘点): Tony 要求"盘点 bmsv2 家底"。全部**实测**（Firestore REST 直读 v1+v2、线上 5 文件 sha 比对、6 个测试套件实跑、GitHub API 查 6 个生态仓与 Actions 记录），结论写成 `PROJECT.md` 新增的「家底清单」一节（代码资产 / 功能模块 / 云端数据 / 3 处 v1↔v2 偏差 / 健康检查 / 生态仓库 / 占盘）。核心结论：**已上线运行，278 项测试通过 0 失败**，`test-approve-page.js` 为环境既有崩溃（非回归）；v1↔v2 有 3 处偏差（`interactionCount` v2=113 vs v1=62、MY Phase 2 的 stage、v2 多 1 条 PFU）；`bms_commands` 3 条 `proposed` 残留；快照 10-05 后不再写；桌面 156M 旧备份。顺手修正 PROJECT.md 两处过时描述（"最后提交 1019c22/10-29" → `0c26119`/12-02；"待办⑤数据迁移未做" → 11-30 已完成）。**未 commit**（按 AGENTS.md 硬规则 3，等 Tony 发话）。
 - 2026-11-30: 确立本会话为 BMS v2 唯一 in-house 大本营；AGENTS.md 加「工作台边界」+「技能自报」两条约定，建 `.dsh/skills/` 软链接接入 `bms`、`bms-v2-visual-qa`（`.gitignore` 已排除，不进 git）。纯配置，未动 `index.html` / 业务数据，未 commit。
 - 2026-11-30 (阶段2/修记忆): 修复 MemSearch 摘要器（summarize.py 误把 `#!/bin/sh` wrapper 当 Python 解释器 → shell 执行源码报错；已加 Python shebang 校验 + 优先 `~/.memsearch-venv` 固定 venv，备份 `.bak.20261130`）。DeepSeek key 实测有效，索引健康、写入→搜索往返通过（score 1.0）。删除方向错的候选 `bms-v2-dashboard-builder`，候选仓 commit `be6868a`（ Tony 授权）。未动 v2 生产文件，主仓未 commit。
 - 2026-11-30 (阶段3/知识库): 新建私有仓库 `https://github.com/Tony80-del/mgd-bms-knowledge`（PRIVATE），从 PROJECT/AGENTS/SETUP/PFU规格/.memsearch 记忆/WorkBuddy MEMORY 蒸馏出 7 份知识文档（身份红线/系统架构/数据字典/决议踩坑/岗位技能/指令契约/README），commit `a346b7c` 已推送。密钥扫描 CLEAN。此库供未来 GitHub Actions 里的 `dsh headless` agent 读取；主仓 v2 生产文件未动、未 commit。先建知识库，Manager+3专项随后。本地副本已从 `/tmp` 移到 `~/Desktop/mgd-bms-knowledge/`（与 v2 平级，含 .git，push 仍指向同一私有库，fsck clean、remote 可达）。
@@ -43,10 +108,16 @@ MGD 业务管理系统（BMS）**v2**：单文件 `index.html`（1.1M / 13,592 �
 - 共享层 `mr001.js` / `mr001.css`（MR-001，与 pfu-verify.html 共用）
 - 6 个模块：bids、customers、annualtarget、weeklyreport、docstorage、summary
 
-### 待办（来自 SETUP.md，仍未做）
-- **⑤ 数据迁移（v2 完工后一次性）**：v1 Firestore `mgd-bms` 的 `master.data` payload → v2 `mgd-bms-v2` 的 `master.data`，核对条数一致。
-  - 这是 v2 存在的最终目的。开工前必须确认 Tony 认为"v2 已完工"。
-- git status 显示两个未跟踪项：`PFU-REDESIGN-SPEC.md`、`backups/` —— 需问 Tony 要提交还是保留本地。
+### 待办
+- ~~**⑤ 数据迁移（v2 完工后一次性）**~~ —— ✅ **已完成 2026-11-30**（整包覆盖，FULL DATA EQUAL，详见下方「当前阶段」11-30 那条）。
+- `PFU-REDESIGN-SPEC.md` 已被 git 跟踪；`backups/` 也已入库。此项已失效。
+- **仍未处理的 6 项**（2026-12-07 盘点得出，见上方「家底清单」）：
+  1. `bms_commands` 里 3 条 `proposed` 残留指令（含测试垃圾）—— 待 Tony 批准后清
+  2. `test-approve-page.js` 崩溃（环境既有问题，非回归）
+  3. v1 ↔ v2 三处数据偏差（尤其 `interactionCount`，v2 更像对的）
+  4. 快照 10-05 后不再写入（`bms_data/master/snapshots` 仅 8 个）
+  5. 本地 `.memsearch/` 4 个新日志 + `.archify/`（972K）未提交
+  6. 桌面 156M 旧备份目录（`_bms-backup-2026-10-07-*` 两个 78M）
 
 ## 关键路径
 
@@ -96,3 +167,5 @@ git add -- pfu-verify.html && git commit -m "..." && git push origin main
 - 2026-11-30 (PFU 手机指令端到端实测通过): 走完整链路 pending→proposed→(confirm=true)→running→done。写真实测试指令 "HP-VSIP3 PFU 更新进度到 84" 到 bms_commands，GitHub Actions 手动触发 propose（run 46402523971，success）：引擎正确经 filledFromBid 链接定位到 PFU P1789108880263，生成 action `pfu.update_field progress=84`，previewDiff 说明整条链接链，risks 4 条。confirm=true 后触发 execute（run 46402812557，success）：progress 83→84、自动备份 master_PRE-20261130-104613.json、回读 OK、log/tasks 数量不变、sibling 数据完整（bids52/projectTracking32）。测试后已把 progress 回滚到 83、删除测试指令文档；云端 PFU 恢复原值（stage=Result/progress=83/log=11/tasks=7），队列剩 2 条旧 proposed（confirm=false，不执行）。证明"手机喊项目名→PFU 更新"整条链可用。
 - 2026-12-02 (PFU 点阶段不再改阶段 + 引擎 4 操作): 起因=Tony 指出点 PFU 阶段卡片时只有 Stage done 才显示 completed，切走再回来看就变回 pending。根因=`index.html:11147` 的 `pfuViewStage` 是死代码（只声明/读取/重置，从未被赋阶段名），真正的 onclick 走 `pfuSetStage()`（L11857）——点一下就改 p.stage、写回 Bid、整包推云。修法=①流水线 onclick 改 `pfuViewStageOnly(i)`，只切「看哪个阶段」，不碰 p.stage、不调 saveData；②三种状态并存：completed / current(真实阶段) / viewing(正在看)；③Stage 下拉框改跟 `curIdx`（真实阶段）而不是正在看的阶段，不再与徽章打架；④`pfuSetStage()` 本身未动，下拉框仍能改阶段。commit `556464b` 已推 `mgd-bms-v2-online`，线上 sha `c24992e8` = 本地（1105339B）。同时把 Okia（仅 `P1790841908200`）PFU stage 从 PQ 改回 Bidding（用户此前误点导致 PFU/Bid 不一致），progress 重算 33，bid `BID-1790050585705` 写回 `3 · Bidding`；备份 `index.html.bak.20261202-100529` + `/tmp/bms-agent-backups/master_PRE-20261202-100507.json`。引擎 `orchestrator.py` 同步重做（commit `bec0e39` 已推 `mgd-bms-agent`）：删掉会产出页面永不生成形状的 `pfu.update_field`/`pfu.append_log`/`pfu.append_task`，换成镜像页面按钮的 4 个操作 `pfu.set_stage`/`pfu.finalize_stage`/`pfu.add_task`(→log[])/`pfu.add_log`(→contactLog[])；阶段名可省略（省略=当前阶段），支持 `3`/`3 · Bidding`/`bid`/`nego` 等写法；`ALLOWED_PFU_PROJECTS={P1790841908200}` 代码层 + 提示词层双锁，其他项目一律拒绝。QA：11 个内联 script `node --check` 全绿；5 个测试脚本 15/100/49/101/13 全 0 failed（`test-approve-page.js` 7 pass/7 fail 为环境既有问题，改动前后逐行一致）；推后拉线上比 sha、四个共享文件 pfu-verify/approve/mr001.js/mr001.css 本地=线上。
 - 2026-12-02: 手机指令台改版 —— 加顶部三页签（Project Log / Project MOM / Weekly Report，后两页占位）+ 结构化 Follow-up Log 表单（项目/阶段/自动日期/日志名/多行 Task-Discussion），提交走 pfu.add_log_batch 完全不经过 AI；引擎新增结构化通道 + 字段掩码 GET（367KB 而非 2.3MB）+ Asia/Saigon 时区修正（避免 UTC runner 把凌晨写入记成昨天）。端到端实测通过（写入后已回滚，云端 contactLog 回到 8 条）。agent 仓 commit 67613b3；console 仓 c37e9fc；知识库 87fabdf。
+- 2026-12-08: interactionCount 反向覆盖 v2→v1（**只改 v1 云数据，未动两端代码/仓库**）。起因 Tony 报 v1 Summary「Interactions」=187、v2=238 不对；根因 `index.html` L3483(v1)/L3771(v2) 数字 = 写死常数 125 + 各项目 interactionCount 之和，v1 被迁移逻辑压成 62 个 1，v2 是真实累计 113。Tony 拍板「v2 覆盖 v1、只动这个字段、4 条 v2=0 的保留 v1 的 1（CTP Park Makers/Ha lan Agro/Sagen/Sembcorp(Sing)）」。执行：PATCH `mgd-bms/bms_data/master` 的 `data` 字段（updateMask.fieldPaths=data，fields 原样搬运），改 30 条项目，v1 合计 62→117，页面 125+117=**242**（v2 仍 238，差 4 因那 4 条保留）。备份 `~/Desktop/MGD-BMS-migration-20260928/v1_master_PREWRITE_20261208-102347.json`，台账 `SYNC-LEDGER-20261208-1024.md`。写后复核 data 逐字节=预期、4 条保留值=1、v1 updateTime 前进到 03:24:15Z。⚠️ 注意本次**反转**了「v1 是主、v1 绝不改」的旧规矩（Tony 明确授权仅此字段）；原 v1→v2 全量迁移计划仍未执行（3 处分歧待决）。
+- 2026-12-08 (PFU 数据修正 + v1 Refuse 按钮): Tony 拍板②——A: v1 云 PFU 三处差异跟 v2，但 **DPW reason 保留 v1**；Muyuan 独有条目搬到 v1。B: v1 `index.html` 加 Refuse 按钮 + 日期框（跟 v2）。数据：PATCH `mgd-bms/bms_data/master` 的 `data`，改 2 个 result.date（Giao Hang Nhanh→`2026-04-08`、Phytopahrma→`2026-04-18`）+ 追加 Muyuan `P1796270092816`（Refused/2026-10-14/filledFromBid=MY Phase 2）→ v1 PFU 33→34 条，DPW reason `Small scale project .` 保留；写后 data 逐字节=预期、interactionCount 合计仍 117、updateTime 03:24:15Z→04:15:57Z；备份 `v1_master_PREWRITE_PFU_20261208-111521.json`，台账 `SYNC-LEDGER-20261208-1115-PFU.md`。代码（**v1 本地 index.html，未 commit/push**）：手工从 v2 移植 Refuse 按钮 + 日期弹窗（v1 只有 zh/en 去 vi 分支）——CSS `.pfu-resbtn.refuse`/`.pfu-resdate-*`、`PFU_RESULT_LABEL`+`pfuResultLabel()`、`pfuSetResult()` 改弹日期框、新增 `pfuCloseResultDate`/`pfuApplyResult(v,iso)`（写 `enteredAt`）、`pfuResetResult` 清 enteredAt、Result 卡片按钮数组+⛔REFUSED+拒绝原因框+window 导出。备份 `~/Desktop/mgd-bms-github/index.html.bak.pre-refuse.20261208-110217`（dc6c78b4…）。验证：17 内联 script `node --check` 全绿、cloud-save 46/0 · nav-containers 13/0 · approval-trace 100/0 · crossrealm 15/0 · pfu-order 101/0（与改前基线相同）；`test-approve-page.js` 改前备份同样崩 L144（既有问题）。`pfu-verify.html` 两边 sha `a50545df` 相同未动。⚠️ 未动 MY Phase 2 bid stage（v1 空/v2 `6 · Result`，原迁移第②分歧）；v2 一个字节没写。
