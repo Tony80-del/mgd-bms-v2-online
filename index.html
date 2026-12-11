@@ -1572,7 +1572,7 @@ input[type="date"]::-moz-calendar-picker-indicator {
     <!-- Core blocks matrix -->
     <div class="panel">
       <h2>Core Blocks — Quarterly Target</h2>
-      <p class="sub">Annual target ÷ 4 → even split across Q1–Q4 · <span id="coreYear">2026</span></p>
+      <p class="sub"><span id="coreSplitNote">Annual target ÷ 4 → even split across Q1–Q4</span> · <span id="coreYear">2026</span></p>
       <table class="coretbl">
         <thead><tr><th>Core Block</th><th>Annual</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th></tr></thead>
         <tbody id="coreBody"></tbody>
@@ -1669,11 +1669,62 @@ input[type="date"]::-moz-calendar-picker-indicator {
 (function(){
 
 /* ============================================================
+   TARGETS — one source of truth (2026-12-11)
+   ------------------------------------------------------------
+   These numbers used to be hard-coded in FIVE places inside this file
+   (ANCHOR, COMPARE, CORE, the Summary revenue bars, the Win1 gauge ticks)
+   plus lib/live-sync.js and tools/build_snapshot.py in Sales-Target-2026.
+   Changing the annual target meant editing all of them and hoping none
+   was missed — and they had already drifted from the real business plan.
+
+   Now there is ONE object. The literals below are the offline / pre-cloud
+   fallback; at runtime fetchTargets() reads Firestore `settings/targets`
+   and calls atApplyTargets(), which overwrites this object IN PLACE and
+   re-renders. Every reader goes through window.MGD_TARGETS, so the five
+   copies cannot disagree again.
+   ============================================================ */
+var MGT = window.MGD_TARGETS = {
+  year: 2026,
+  revenue: 1400,          // B VND — MGD full-year target
+  sales:   250,           // B VND — Sales Dept committed portion
+  bidA:    16,            // Projects requiring bidding · A Company
+  bidB:    16,            // Projects requiring bidding · B Sales Dept
+  newContacts: 160,
+  events:  14,
+  bms:     100,           // %
+  interactions: 600,
+  revenueQuarters: [350, 350, 350, 350],   // Q1..Q4; falls back to annual ÷ 4
+  source: 'default'       // 'default' | 'cloud'
+};
+/* Readers in OTHER <script> blocks (the Summary cards) call this instead of
+   touching the object, so a missing or partial global can never paint "NaN B". */
+function mgtGet(key){
+  var t = window.MGD_TARGETS || {};
+  var d = { revenue:1400, sales:250, bidA:16, bidB:16, newContacts:160,
+            events:14, bms:100, interactions:600 };
+  var v = t[key];
+  return (typeof v === 'number' && isFinite(v) && v > 0) ? v : d[key];
+}
+/* Gauge tick labels were the literals [0,350,700,1050,1400] — i.e. a 1400
+   target baked into the picture. Derive them from whatever the max is. */
+function mgtTicks(maxV, n){
+  n = n || 4;
+  var out = [];
+  for(var i = 0; i <= n; i++){
+    var v = maxV * i / n;
+    out.push([v, String(Math.round(v))]);
+  }
+  return out;
+}
+window.mgtGet = mgtGet;
+window.mgtTicks = mgtTicks;
+
+/* ============================================================
    ANNUAL ANCHORS — Tony's figures (VND bn)
    1400B = MGD full-year target · 250B = sales dept committed portion
    ============================================================ */
 const ANCHOR = {
-  2026: { company:{ target:1400, achieved:0 }, sales:{ target:250, achieved:0 } },
+  2026: { company:{ target:MGT.revenue, achieved:0 }, sales:{ target:MGT.sales, achieved:0 } },
   2025: { company:{ target:1200, achieved:0 }, sales:{ target:220, achieved:0 }, sample:true }
 };
 
@@ -1682,11 +1733,11 @@ const ANCHOR = {
    ============================================================ */
 const COMPARE = {
   2026: {
-    bidProjects: { a:16, b:16 },       // A = Company, B = Sales Dept
-    newContacts: { v:160 },
-    events:      { v:14 },
-    bms:         { v:100, isPct:true }, // MGD BMS system
-    customerInteractions: { v:600 }     // annual total — times
+    bidProjects: { a:MGT.bidA, b:MGT.bidB },   // A = Company, B = Sales Dept
+    newContacts: { v:MGT.newContacts },
+    events:      { v:MGT.events },
+    bms:         { v:MGT.bms, isPct:true },    // MGD BMS system
+    customerInteractions: { v:MGT.interactions }   // annual total — times
   }
 };
 
@@ -1695,16 +1746,16 @@ const COMPARE = {
    ============================================================ */
 const CORE = {
   2026: [
-    { key:"revenue", n:1, name:"Revenue Achieved vs Target", note:"MGD 1,400 B · Sales Dept 250 B",
-      lines:[ {label:"MGD Revenue", annual:1400, unit:"B VND"},
-              {label:"Sales Dept",  annual:250,  unit:"B VND"} ] },
-    { key:"bidding", n:2, name:"Projects Requiring Bidding", note:"A · Company 16 · B · Sales Dept 16",
-      lines:[ {label:"A · Company",    annual:16, unit:""},
-              {label:"B · Sales Dept", annual:16, unit:""} ] },
-    { key:"newContacts", n:3, name:"New Contacts", note:"annual total", lines:[ {label:"", annual:160, unit:""} ] },
-    { key:"events", n:4, name:"Event Participating", note:"annual total · split 4/4/3/3", lines:[ {label:"", annual:14, unit:"", quarters:[4,4,3,3]} ] },
-    { key:"bms", n:5, name:"MGD BMS System", note:"annual", lines:[ {label:"", annual:100, unit:"%"} ] },
-    { key:"customerInteractions", n:6, name:"Customer Interactions", note:"annual total · 600 times", lines:[ {label:"", annual:600, unit:""} ] }
+    { key:"revenue", n:1, name:"Revenue Achieved vs Target", note:"MGD "+MGT.revenue+" B · Sales Dept "+MGT.sales+" B",
+      lines:[ {label:"MGD Revenue", annual:MGT.revenue, unit:"B VND", quarters:MGT.revenueQuarters},
+              {label:"Sales Dept",  annual:MGT.sales,  unit:"B VND"} ] },
+    { key:"bidding", n:2, name:"Projects Requiring Bidding", note:"A · Company "+MGT.bidA+" · B · Sales Dept "+MGT.bidB,
+      lines:[ {label:"A · Company",    annual:MGT.bidA, unit:""},
+              {label:"B · Sales Dept", annual:MGT.bidB, unit:""} ] },
+    { key:"newContacts", n:3, name:"New Contacts", note:"annual total", lines:[ {label:"", annual:MGT.newContacts, unit:""} ] },
+    { key:"events", n:4, name:"Event Participating", note:"annual total · split 4/4/3/3", lines:[ {label:"", annual:MGT.events, unit:"", quarters:[4,4,3,3]} ] },
+    { key:"bms", n:5, name:"MGD BMS System", note:"annual", lines:[ {label:"", annual:MGT.bms, unit:"%"} ] },
+    { key:"customerInteractions", n:6, name:"Customer Interactions", note:"annual total · "+MGT.interactions+" times", lines:[ {label:"", annual:MGT.interactions, unit:""} ] }
   ]
 };
 
@@ -1849,6 +1900,17 @@ function renderCompare(){
 
 function renderCore(){
   const list = CORE[state.year] || CORE[2026];
+  /* the subtitle used to promise an even ÷4 split — with a custom
+     revenueQuarters from the cloud that promise is false, so say what
+     actually happened (2026-12-11) */
+  var _sn = document.getElementById('coreSplitNote');
+  if(_sn){
+    var _rq = (window.MGD_TARGETS||{}).revenueQuarters || [];
+    var _even = _rq.length === 4 && _rq.every(function(v){ return Math.abs(v - _rq[0]) < 0.001; });
+    _sn.textContent = _even
+      ? 'Annual target ÷ 4 → even split across Q1–Q4'
+      : 'Revenue uses a custom Q1–Q4 split · other blocks ÷ 4';
+  }
   let html = "";
   list.forEach(b => {
     b.lines.forEach((ln, i) => {
@@ -2652,6 +2714,88 @@ function renderAll(){
 /* ------- interactivity ------- */
 function setYear(y){ state.year = y; renderAll(); }
 function setPage(p){ state.page = p; renderAll(); window.scrollTo({top:0,behavior:"smooth"}); }
+
+/* ============================================================
+   CLOUD TARGETS — apply Firestore `settings/targets` (2026-12-11)
+   ------------------------------------------------------------
+   Called by atFetchTargets() in the main script block once the cloud
+   document lands. Everything is mutated IN PLACE because ANCHOR /
+   COMPARE / CORE are `const` and already referenced by the renderers;
+   replacing the objects would leave stale references behind.
+
+   Anything missing or non-numeric in the incoming payload is IGNORED —
+   a half-filled document must never blank a target and paint "NaN B".
+   Returns the keys actually changed, so the caller can log what really
+   took effect instead of assuming the whole document applied.
+   ============================================================ */
+function atApplyTargets(t){
+  if(!t || typeof t !== 'object') return [];
+  var applied = [];
+  function num(v){ return (typeof v === 'number' && isFinite(v) && v > 0) ? v : null; }
+  function put(k, v){
+    var n = num(v);
+    if(n === null) return;
+    if(MGT[k] !== n) applied.push(k + ':' + MGT[k] + '→' + n);
+    MGT[k] = n;
+  }
+  put('revenue', t.revenue);
+  put('sales',   t.sales);
+  put('bidA',    t.bidA);
+  put('bidB',    t.bidB);
+  put('newContacts', t.newContacts);
+  put('events',  t.events);
+  put('bms',     t.bms);
+  put('interactions', t.interactions);
+
+  /* per-quarter revenue split — only when it is exactly four positive numbers */
+  var rq = t.revenueQuarters;
+  if(Array.isArray(rq) && rq.length === 4 && rq.every(function(x){ return num(x) !== null; })){
+    MGT.revenueQuarters = rq.map(function(x){ return num(x); });
+  } else {
+    MGT.revenueQuarters = [MGT.revenue/4, MGT.revenue/4, MGT.revenue/4, MGT.revenue/4];
+  }
+  MGT.source = 'cloud';
+  if(num(t.year)) MGT.year = num(t.year);
+
+  /* --- push into the three live structures --- */
+  var a = ANCHOR[2026];
+  if(a){
+    a.company.target = MGT.revenue;
+    a.sales.target   = MGT.sales;
+  }
+  var c = COMPARE[2026];
+  if(c){
+    c.bidProjects.a = MGT.bidA;
+    c.bidProjects.b = MGT.bidB;
+    c.newContacts.v = MGT.newContacts;
+    c.events.v      = MGT.events;
+    c.bms.v         = MGT.bms;
+    c.customerInteractions.v = MGT.interactions;
+  }
+  var core = CORE[2026];
+  if(core && core.length === 6){
+    core[0].note = 'MGD ' + MGT.revenue + ' B · Sales Dept ' + MGT.sales + ' B';
+    core[0].lines[0].annual = MGT.revenue;
+    core[0].lines[0].quarters = MGT.revenueQuarters;
+    core[0].lines[1].annual = MGT.sales;
+    core[1].note = 'A · Company ' + MGT.bidA + ' · B · Sales Dept ' + MGT.bidB;
+    core[1].lines[0].annual = MGT.bidA;
+    core[1].lines[1].annual = MGT.bidB;
+    core[2].lines[0].annual = MGT.newContacts;
+    core[3].lines[0].annual = MGT.events;
+    core[4].lines[0].annual = MGT.bms;
+    core[5].note = 'annual total · ' + MGT.interactions + ' times';
+    core[5].lines[0].annual = MGT.interactions;
+  }
+
+  /* the annual page painted on load, long before the cloud answered */
+  renderAll();
+  /* the Summary cards live in another <script> block — ask them to repaint */
+  try{ if(typeof window.renderWin1Chart === 'function') window.renderWin1Chart(); }catch(e){}
+  try{ if(typeof window.updateSummary === 'function') window.updateSummary(); }catch(e){}
+  return applied;
+}
+window.atApplyTargets = atApplyTargets;
 
 renderAll();
 
@@ -4760,7 +4904,9 @@ function exportSummaryPDF(){
   );
 
   // ===== Card 4: 营收目标 / Revenue Target (progress bars) =====
-  var TARGET=1400, BUSINESS=250, ACTUAL=0, projectTotal=0;
+  var TARGET=(typeof mgtGet==='function')?mgtGet('revenue'):1400,
+      BUSINESS=(typeof mgtGet==='function')?mgtGet('sales'):250,
+      ACTUAL=0, projectTotal=0;
   // 活跃管道口径: 仅 Bidding + Potential (与 Card 6 / 季度 Active Pipeline 一致, 排除 Tracking/Cancelled/Won/inactive)
   var ACTIVE_STAGE_KEYWORDS=[['Bidding','投标中'],['Potential','潜在']];
   (data.bids||[]).forEach(function(b){
@@ -4808,8 +4954,8 @@ function exportSummaryPDF(){
       var p1=pt(a,r-2),p2=pt(a,r-(big?12:7));
       s+='<line x1="'+p1[0].toFixed(1)+'" y1="'+p1[1].toFixed(1)+'" x2="'+p2[0].toFixed(1)+'" y2="'+p2[1].toFixed(1)+'" stroke="'+(big?'#22d3ee':'rgba(34,211,238,0.5)')+'" stroke-width="'+(big?2:1)+'"/>';
     }
-    // 数字
-    [[0,'0'],[350,'350'],[700,'700'],[1050,'1050'],[1400,'1400']].forEach(function(n){
+    // 数字（刻度随目标值自动生成，不再写死 0/350/700/1050/1400）
+    (typeof mgtTicks==='function'?mgtTicks(maxV,4):[[0,'0'],[350,'350'],[700,'700'],[1050,'1050'],[1400,'1400']]).forEach(function(n){
       var a=180-(n[0]/maxV)*180;
       var p=pt(a,r-24);
       s+='<text x="'+p[0].toFixed(1)+'" y="'+(p[1].toFixed(1)+4)+'" fill="#5fd0ec" font-size="10" font-family="Consolas,monospace" text-anchor="middle">'+n[1]+'</text>';
@@ -5195,8 +5341,8 @@ function pfuWonRevenue(){
   return res;
 }
 function renderWin1Chart(){
-  var TARGET=1400;   // 营收目标2026
-  var BUSINESS=250;  // 业务营收目标
+  var TARGET=(typeof mgtGet==='function')?mgtGet('revenue'):1400;   // 营收目标（云端可改）
+  var BUSINESS=(typeof mgtGet==='function')?mgtGet('sales'):250;    // 业务营收目标（云端可改）
 
   // 实际目标: 只认 Project Follow-up 的最终结果 (result.status === 'Won')
   // 逻辑调整 (2026-09-18): 不再看 Bid Tracking 的"中标/Won"标记, 改以 PFU 结果为准
@@ -5247,8 +5393,8 @@ function renderWin1Chart(){
       var p1=pt(a,r-3),p2=pt(a,r-(big?13:8));
       s+='<line x1="'+p1[0].toFixed(1)+'" y1="'+p1[1].toFixed(1)+'" x2="'+p2[0].toFixed(1)+'" y2="'+p2[1].toFixed(1)+'" stroke="'+(big?'#00f0ff':'rgba(34,211,238,0.5)')+'" stroke-width="'+(big?2.5:1)+'"/>';
     }
-    // 数字 0/350/700/1050/1400
-    [[0,'0'],[350,'350'],[700,'700'],[1050,'1050'],[1400,'1400']].forEach(function(n){
+    // 数字（刻度随目标值自动生成，不再写死 0/350/700/1050/1400）
+    (typeof mgtTicks==='function'?mgtTicks(maxVal,4):[[0,'0'],[350,'350'],[700,'700'],[1050,'1050'],[1400,'1400']]).forEach(function(n){
       var a=180-(n[0]/maxVal)*180;
       var p=pt(a,r-26);
       s+='<text x="'+p[0].toFixed(1)+'" y="'+(p[1].toFixed(1)+4)+'" fill="#5fd0ec" font-size="11" font-family="Consolas,monospace" text-anchor="middle">'+n[1]+'</text>';
@@ -5780,6 +5926,9 @@ function sm(m){
     if(atC)atC.style.display='block';
     ['btnAdd','exportMainBtn','btnCsv','btnImport'].forEach(function(id){var b=document.getElementById(id);if(b)b.style.display='none';});
     document.querySelector('.tc').style.display='none';
+    /* pull the cloud targets when the page is opened, so an edit made on
+       another device shows up without a full reload (2026-12-11) */
+    if(typeof window.atFetchTargets==='function')window.atFetchTargets(true);
     if(typeof window.atRenderAll==='function')window.atRenderAll();
   }else if(m==='weeklyreport'){
     var wrC=document.getElementById('weeklyReportContainer');
@@ -7834,6 +7983,67 @@ function pruneCloudSnapshots(){
 var _cloudUnsubscribe = null;
 var _isSyncingFromOwnSave = false;
 
+/* ============================================================
+   TARGETS FROM CLOUD (2026-12-11)
+   ------------------------------------------------------------
+   The annual targets are business input, not code. They live in
+   Firestore `settings/targets` so BMS v2 and the Sales-Target-2026
+   dashboard read the same numbers instead of each carrying its own
+   hard-coded copy (which had already drifted).
+
+   Failure policy: this is a READ-ONLY, best-effort pull. If the doc is
+   missing, malformed, or the network is down, the built-in defaults stay
+   in place — the annual page must never go blank because of a settings
+   document. atApplyTargets() ignores non-numeric fields for the same
+   reason.
+   ============================================================ */
+var _targetsFetched = false;
+function atFetchTargets(force){
+  if(_targetsFetched && !force) return Promise.resolve(null);
+  if(!V2_CLOUD_READY) return Promise.resolve(null);
+  if(!fdb) return Promise.resolve(null);
+  if(localStorage.getItem('bms_logged_in') !== '1') return Promise.resolve(null);
+  _targetsFetched = true;
+  return fdb.collection('settings').doc('targets').get()
+    .then(function(doc){
+      if(!doc.exists){
+        console.log('[Targets] settings/targets not found — using built-in defaults');
+        return null;
+      }
+      var t = doc.data() || {};
+      var applied = (typeof window.atApplyTargets === 'function') ? window.atApplyTargets(t) : [];
+      console.log('[Targets] loaded from cloud' + (applied.length ? ' — changed: ' + applied.join(', ') : ' — no change vs defaults'));
+      return t;
+    })
+    .catch(function(e){
+      console.warn('[Targets] cloud read failed, keeping defaults:', (e && e.message) || e);
+      return null;
+    });
+}
+window.atFetchTargets = atFetchTargets;
+
+/* Write path — used by the Annual Target page's edit button. Only the
+   signed-in app may call this; the doc is not world-writable in the rules
+   beyond this project's own apiKey, same as bms_data/master. */
+function atSaveTargets(patch){
+  if(!V2_CLOUD_READY || !fdb) return Promise.reject(new Error('Cloud not available'));
+  var payload = {};
+  ['revenue','sales','bidA','bidB','newContacts','events','bms','interactions','year'].forEach(function(k){
+    if(patch && typeof patch[k] === 'number' && isFinite(patch[k])) payload[k] = patch[k];
+  });
+  if(patch && Array.isArray(patch.revenueQuarters) && patch.revenueQuarters.length === 4){
+    payload.revenueQuarters = patch.revenueQuarters.slice();
+  }
+  payload.updatedBy = 'bms-v2';
+  payload.updatedAt = new Date().toISOString();
+  return fdb.collection('settings').doc('targets').set(payload, { merge: true })
+    .then(function(){
+      _targetsFetched = false;
+      return atFetchTargets(true);
+    });
+}
+window.atSaveTargets = atSaveTargets;
+
 function listenToCloud(){
   // ===== BMS v2: cloud disabled until v2 Firebase config is filled in =====
   if(!V2_CLOUD_READY) return;
@@ -7858,7 +8068,10 @@ function listenToCloud(){
   }
   
   cloudStatus = 'synced'; updateSyncStatus('☁️');
-  
+
+  /* annual targets ride along with the same login gate (2026-12-11) */
+  try{ atFetchTargets(); }catch(e){ console.warn('[Targets] fetch skipped:', e && e.message); }
+
   _cloudUnsubscribe = fdb.collection('bms_data').doc('master')
     .onSnapshot(function(doc){
       console.log('[Firebase] onSnapshot fired, exists:', doc.exists);
@@ -7946,6 +8159,7 @@ function syncFromCloud(){
   var isLoggedIn = localStorage.getItem('bms_logged_in') === '1';
   if(!isLoggedIn) return; // Skip if not logged in
   cloudStatus = 'loading'; updateSyncStatus('⏳');
+  try{ atFetchTargets(); }catch(e){}
   fdb.collection('bms_data').doc('master').get()
     .then(function(doc){
       if(doc.exists && doc.data().data){
